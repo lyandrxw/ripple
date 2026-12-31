@@ -20,21 +20,36 @@ It has a set of white cursors too. You can switch back to the Windows ones from 
 
 Ripple draws at each screen's own refresh rate. When nothing moves, it draws nothing.
 
-## Build and run
+## Install
 
-You need Windows 11, [Rust](https://rustup.rs) and the Visual Studio C++ build tools.
+You need Windows 11 on a normal 64-bit Intel or AMD PC. There's no installer, just one file.
+
+1. Download [`ripple.exe`](https://github.com/lyandrxw/ripple/releases/latest/download/ripple.exe) from the latest release.
+2. Make a folder for it, such as `Ripple` in your user folder, and move the file there. Ripple keeps its settings next to itself, so don't use Downloads or Program Files.
+3. Open `ripple.exe`. If Windows says it protected your PC, that's because Ripple isn't signed. Check that you downloaded it from this page, then choose "More info" and "Run anyway".
+4. To open it every time you sign in, right-click an empty part of the bar and choose "Start with Windows".
+
+**Opening it hides the Windows taskbar and changes the wallpaper.** To undo both, right-click an empty part of the bar and choose "Quit and bring Windows back", or run `ripple.exe --quit`. If Ripple crashes, a small helper process puts everything back. If the helper gets stopped too, open Ripple again and quit it.
+
+If Defender blocks it, don't turn Defender off. [Good to know](#good-to-know) explains why it can happen, and you can build Ripple yourself instead.
+
+To update, quit Ripple, replace `ripple.exe` with the new one and open it. Your settings stay.
+
+To remove it, choose "Don't start with Windows" if you turned that on, then "Quit and bring Windows back", and delete the folder.
+
+## Build it yourself
+
+You need [Rust](https://rustup.rs) and the Visual Studio C++ build tools.
 
 ```powershell
 cargo build --release
 ```
 
-Copy `target\release\ripple.exe` to a folder of its own and open it. It keeps its settings there.
-
-**Opening it hides the Windows taskbar and changes the wallpaper.** To undo both, right-click an empty part of the bar and choose "Quit and bring Windows back", or run `ripple.exe --quit`. If Ripple crashes, a small helper process puts everything back. If the helper gets stopped too, open Ripple again and quit it.
+The app ends up in `target\release\ripple.exe`.
 
 ## Settings
 
-`settings.txt`, next to the app, holds the bar's size, its apps, the cursor choice and whether Ripple starts with Windows. The default apps are the ones I use, so add or remove yours from the right-click menu.
+`settings.txt`, next to the app, holds the bar's size, its apps, the cursor choice and whether Ripple starts with Windows. The first time it opens, Ripple pins the common apps it finds on your PC. Add or remove apps from the right-click menu.
 
 ## Tests
 
@@ -44,7 +59,7 @@ Copy `target\release\ripple.exe` to a folder of its own and open it. It keeps it
 
 Microsoft Defender has flagged a build as `Bearfoos.A!ml`, which is a machine-learning detection. Ripple is unsigned, listens for the Windows key with a keyboard hook and can start with Windows. Read the code and decide for yourself.
 
-It only goes online for weather, and sends your city searches and the city's rounded position to [Open-Meteo](https://open-meteo.com). It never saves or sends key presses. Beat reads how loud the sound is and never records it.
+It only goes online for weather, and sends your city searches and the city's rounded position to [Open-Meteo](https://open-meteo.com). It never saves or sends key presses. While desktop icons are showing, it also watches for right-clicks on the desktop, so its menu can open there. Beat reads how loud the sound is and never records it.
 
 Some monitors ignore brightness commands. On those, Ripple darkens the picture instead.
 
@@ -57,6 +72,7 @@ Some monitors ignore brightness commands. On those, Ripple darkens the picture i
 | `widgets.rs` | Widget windows, dragging, animation, weather |
 | `more.rs` | Beat, focus, tasks, network, storage, year |
 | `pop.rs` | Right-click menus |
+| `desk.rs` | Right-clicks on the desktop while icons are showing |
 | `cursor.rs` | Cursors |
 | `clock.rs` | The clock |
 | `quick.rs` | Wi-Fi, Bluetooth, sound, brightness |

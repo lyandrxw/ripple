@@ -1,6 +1,6 @@
 #![windows_subsystem = "windows"]
 #![allow(unsafe_op_in_unsafe_fn)]
-mod bar; mod clock; mod cursor; mod data; mod gfx; mod more; mod pop; mod quick; mod soft; mod takeover; mod widgets; mod winkey;
+mod bar; mod clock; mod cursor; mod data; mod gfx; mod more; mod pop; mod quick; mod soft; mod takeover; mod widgets; mod winkey; mod desk;
 use data::*; use std::time::{Duration, Instant};
 use windows::{core::*, Win32::{Foundation::*, Graphics::Gdi::*, Media::Audio::*, System::{LibraryLoader::*, StationsAndDesktops::*, Threading::*}, UI::{Accessibility::*, HiDpi::*, Input::KeyboardAndMouse::*, WindowsAndMessaging::*}}};
 type Mon = (RECT, RECT, u32, Vec<u16>);
@@ -36,7 +36,7 @@ fn main() { unsafe { let a = std::env::args().nth(1).unwrap_or_default(); let _ 
     if a == "--quit" { if let Ok(h) = FindWindowW(w!("RippleMain"), None) { let _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0)); } return }
     if a == "--weather" { load(); sh().test = true; sh().city = Some(("London".into(), 51.5, -0.12)); widgets::weather(); std::thread::sleep(Duration::from_secs(6)); let w = sh().weather.clone(); let _ = std::fs::write(dir().join("weather-test.txt"), format!("{:?}", w.map(|w| (w.t, w.sky, w.hours, w.days)))); return }
     if a == "--selftest" || a == "--widgets" || a == "--idle" { let n = format!("RippleTest{}", GetCurrentProcessId()); let dn = wide(&n); let d = CreateDesktopW(PCWSTR(dn.as_ptr()), PCWSTR::null(), None, DESKTOP_CONTROL_FLAGS(0), 0x10000000, None).unwrap(); if let Some(p) = spawn(&format!("{a}-run"), Some(&format!("winsta0\\{n}"))) { WaitForSingleObject(p.hProcess, 90000); } let _ = CloseDesktop(d); return }
-    load(); bar::register(); if a == "--selftest-run" { return selftest() } if a == "--widgets-run" { sh().test = true; let _ = std::fs::create_dir_all(dir().join("shots")); let _ = std::fs::write(dir().join("shots").join("widgets.txt"), widgets::selftest().join("\n")); return } if a == "--idle-run" { return idle() }
+    load(); bar::register(); if a == "--selftest-run" { MISS.store(6, std::sync::atomic::Ordering::SeqCst); return selftest() } if a == "--widgets-run" { sh().test = true; let _ = std::fs::create_dir_all(dir().join("shots")); let _ = std::fs::write(dir().join("shots").join("widgets.txt"), widgets::selftest().join("\n")); return } if a == "--idle-run" { return idle() }
     if FindWindowW(w!("RippleMain"), None).is_ok() { return }
     let i: HINSTANCE = GetModuleHandleW(None).unwrap().into(); RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(mainproc), hInstance: i, lpszClassName: w!("RippleMain"), ..Default::default() }); let h = CreateWindowExW(WS_EX_TOOLWINDOW, w!("RippleMain"), w!("Ripple"), WS_POPUP, 0, 0, 0, 0, None, None, None, None).unwrap(); sh().main = h.0 as isize;
     scan(); let _ = spawn(&format!("--guard {}", GetCurrentProcessId()), None); if let Err(e) = takeover::begin() { let _ = std::fs::write(dir().join("error.txt"), e.to_string()); } start_bars(true); widgets::load_wids(); widgets::start();

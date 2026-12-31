@@ -9,7 +9,7 @@ use windows::{core::*, Win32::{Foundation::*, Graphics::{Dwm::*, Gdi::*, Imaging
 #[derive(Default)] pub struct Shared { pub cursor: bool, pub total: f32, pub tasks: Vec<(String, bool)>, pub flow: crate::more::Flow, pub disks: Vec<(String, u64, u64)>, pub start: bool, pub pins: Vec<Pin>, pub size: f32, pub wins: Vec<Win>, pub fg: isize, pub end: Option<Instant>, pub icons: HashMap<String, Option<Arc<Vec<u8>>>>, pub index: Vec<(String, String)>, pub media: Option<Media>, pub quick: crate::quick::Quick, pub wids: Vec<crate::widgets::Wid>, pub host: isize, pub city: Option<(String, f64, f64)>, pub places: (String, Vec<(String, String)>), pub weather: Option<crate::widgets::Weather>, pub vitals: crate::widgets::Vitals, pub bars: Vec<isize>, pub main: isize, pub test: bool }
 pub static S: LazyLock<Mutex<Shared>> = LazyLock::new(Default::default);
 pub fn sh() -> std::sync::MutexGuard<'static, Shared> { S.lock().unwrap_or_else(|e| e.into_inner()) }
-pub const WM_REFRESH: u32 = WM_APP + 1; pub const WM_REDRAW: u32 = WM_APP + 2; pub const WM_SEARCH: u32 = WM_APP + 3; pub const WM_APPBAR: u32 = WM_APP + 4; pub const WM_CLOCKZ: u32 = WM_APP + 5; pub const WM_CARDS: u32 = WM_APP + 9; pub const WM_REHIDE: u32 = WM_APP + 10; pub const WM_VEIL: u32 = WM_APP + 16; pub const WM_TASK: u32 = WM_APP + 17; pub const WM_CARRY: u32 = WM_APP + 18; pub const WM_RELAY: u32 = WM_APP + 11; pub const WM_WEATHER: u32 = WM_APP + 12; pub const WM_CITY: u32 = WM_APP + 13; pub const WM_OPEN: u32 = WM_APP + 14; pub const WM_WIDGET: u32 = WM_APP + 15;
+pub const WM_REFRESH: u32 = WM_APP + 1; pub const WM_REDRAW: u32 = WM_APP + 2; pub const WM_SEARCH: u32 = WM_APP + 3; pub const WM_APPBAR: u32 = WM_APP + 4; pub const WM_CLOCKZ: u32 = WM_APP + 5; pub const WM_CARDS: u32 = WM_APP + 9; pub const WM_REHIDE: u32 = WM_APP + 10; pub const WM_VEIL: u32 = WM_APP + 16; pub const WM_TASK: u32 = WM_APP + 17; pub const WM_CARRY: u32 = WM_APP + 18; pub const WM_DESKMENU: u32 = WM_APP + 19; pub const WM_RELAY: u32 = WM_APP + 11; pub const WM_WEATHER: u32 = WM_APP + 12; pub const WM_CITY: u32 = WM_APP + 13; pub const WM_OPEN: u32 = WM_APP + 14; pub const WM_WIDGET: u32 = WM_APP + 15;
 pub const ICON: i32 = 96; pub const ART: u32 = 256;
 pub fn hw(h: isize) -> HWND { HWND(h as *mut _) }
 /// The bar on the screen under a point.
@@ -21,21 +21,33 @@ pub fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
 const DEFAULTS: &str = "\
 # size 1.0 is the normal bar; 0.85 is smaller
 size = 1.0
-pin = Files | Microsoft.Windows.Explorer | explorer.exe
-pin = Firefox | 308046B0AF4A39CB | firefox.exe
-pin = Spotify | %APPDATA%\\Spotify\\Spotify.exe | spotify.exe
-pin = Discord | com.squirrel.Discord.Discord | discord.exe
-pin = Cursor | Anysphere.Cursor | cursor.exe | %LOCALAPPDATA%\\Programs\\cursor\\Cursor.exe
-pin = Blender | {6D809377-6AF0-444B-8957-A3773F02200E}\\Blender Foundation\\Blender 5.3\\blender-launcher.exe | blender.exe
-pin = FL Studio | D:\\FL Studio\\FL64.exe | fl64.exe
-pin = DaVinci Resolve | {6D809377-6AF0-444B-8957-A3773F02200E}\\Blackmagic Design\\DaVinci Resolve\\Resolve.exe | resolve.exe
-pin = Steam | {7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}\\Steam\\Steam.exe | steam.exe,steamwebhelper.exe
-pin = Bitwarden | electron.app.Bitwarden | bitwarden.exe
-pin = OBS Studio | {6D809377-6AF0-444B-8957-A3773F02200E}\\obs-studio\\bin\\64bit\\obs64.exe | obs64.exe
-pin = Telegram | Telegram.TelegramDesktop | telegram.exe
 ";
+/// Common apps. A first run pins the ones this PC has.
+const APPS: &[&str] = &[
+    "Files | Microsoft.Windows.Explorer | explorer.exe",
+    "Firefox | 308046B0AF4A39CB | firefox.exe",
+    "Chrome | Chrome | chrome.exe",
+    "Edge | MSEdge | msedge.exe",
+    "Spotify | %APPDATA%\\Spotify\\Spotify.exe | spotify.exe",
+    "Discord | com.squirrel.Discord.Discord | discord.exe",
+    "Cursor | Anysphere.Cursor | cursor.exe | %LOCALAPPDATA%\\Programs\\cursor\\Cursor.exe",
+    "VS Code | Microsoft.VisualStudioCode | code.exe",
+    "Blender | {6D809377-6AF0-444B-8957-A3773F02200E}\\Blender Foundation\\Blender 5.3\\blender-launcher.exe | blender.exe",
+    "DaVinci Resolve | {6D809377-6AF0-444B-8957-A3773F02200E}\\Blackmagic Design\\DaVinci Resolve\\Resolve.exe | resolve.exe",
+    "Steam | {7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}\\Steam\\Steam.exe | steam.exe,steamwebhelper.exe",
+    "OBS Studio | {6D809377-6AF0-444B-8957-A3773F02200E}\\obs-studio\\bin\\64bit\\obs64.exe | obs64.exe",
+    "Telegram | Telegram.TelegramDesktop | telegram.exe",
+    "Terminal | Microsoft.WindowsTerminal_8wekyb3d8bbwe!App | windowsterminal.exe",
+    "Settings | windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel | systemsettings.exe",
+];
+unsafe fn installed(id: &str) -> bool { let w = wide(&target(id)); SHCreateItemFromParsingName::<_, _, IShellItem>(PCWSTR(w.as_ptr()), None).is_ok() }
+fn first_run() -> String {
+    let env = |t: &str| ["LOCALAPPDATA", "APPDATA"].iter().fold(t.to_string(), |d, k| d.replace(&format!("%{k}%"), &std::env::var(k).unwrap_or_default()));
+    let pins = std::thread::spawn(move || unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); let v: Vec<String> = APPS.iter().map(|a| env(a)).filter(|a| a.split('|').nth(1).is_some_and(|id| installed(id.trim()))).map(|a| format!("pin = {a}\n")).collect(); CoUninitialize(); v.concat() }).join().unwrap_or_default();
+    format!("{DEFAULTS}{pins}")
+}
 pub fn load() {
-    let p = dir().join("settings.txt"); let t = std::fs::read_to_string(&p).unwrap_or_else(|_| { let mut d = DEFAULTS.to_string(); for k in ["APPDATA", "LOCALAPPDATA"] { d = d.replace(&format!("%{k}%"), &std::env::var(k).unwrap_or_default()); } let _ = std::fs::write(&p, &d); d });
+    let p = dir().join("settings.txt"); let t = std::fs::read_to_string(&p).unwrap_or_else(|_| { let d = first_run(); let _ = std::fs::write(&p, &d); d });
     let mut s = sh(); s.size = 1.0; s.cursor = true; s.pins.clear();
     for l in t.lines() { let Some((k, v)) = l.split_once('=') else { continue }; match k.trim() {
         "start" => s.start = v.trim() == "yes",
@@ -75,9 +87,18 @@ pub fn entries() -> Vec<Entry> { let (pins, wins) = { let s = sh(); (s.pins.clon
     for (i, w) in wins.iter().enumerate() { if used[i] { continue } if let Some(e) = out.iter_mut().skip(pins.len()).find(|e| e.key == w.key) { e.wins.push(w.clone()) } else {
         let name = if w.exe == "applicationframehost.exe" { w.title.clone() } else { describe(&w.path).unwrap_or_else(|| w.exe.trim_end_matches(".exe").into()) }; out.push(Entry { icon: w.key.clone(), name, id: None, wins: vec![w.clone()], key: w.key.clone() }) } } out }
 
-/// Icon pixels for a shell path, loaded off the bar's thread.
+/// Makes the next few icon loads fail, so the self-test can prove they are tried again.
+pub static MISS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// Windows can refuse an icon while it is busy, or hand back an empty one. Neither counts as an answer.
+unsafe fn load_icon(k: &str) -> Option<Vec<u8>> {
+    use std::sync::atomic::Ordering::SeqCst;
+    if MISS.try_update(SeqCst, SeqCst, |n| n.checked_sub(1)).is_ok() { return None }
+    let seen = |v: &Vec<u8>| v.chunks_exact(4).any(|p| p[3] > 0);
+    icon_px(k).ok().filter(seen).or_else(|| if k.ends_with("Microsoft.Windows.Explorer") { exe_icon("C:\\Windows\\explorer.exe") } else { None })
+}
+/// Icon pixels for a shell path, loaded off the bar's thread and tried again for about a minute if that fails.
 pub fn icon(key: &str) -> Option<Arc<Vec<u8>>> { let mut s = sh(); if let Some(i) = s.icons.get(key) { return i.clone() } s.icons.insert(key.into(), None); drop(s); let k = key.to_string();
-    std::thread::spawn(move || unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); if let Ok(p) = icon_px(&k) { sh().icons.insert(k, Some(Arc::new(p))); post_all(WM_REDRAW) } CoUninitialize(); }); None }
+    std::thread::spawn(move || unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); for wait in [200, 500, 1000, 2000, 5000, 10000, 20000, 30000, 0] { if let Some(p) = load_icon(&k) { sh().icons.insert(k, Some(Arc::new(p))); post_all(WM_REDRAW); break } std::thread::sleep(std::time::Duration::from_millis(wait)) } CoUninitialize(); }); None }
 /// The shell frames icons it only knows in small sizes, so a program's own icon is read directly.
 unsafe fn exe_icon(k: &str) -> Option<Vec<u8>> { let w = wide(k); let mut name = [0u16; 260]; if w.len() > 260 { return None } name[..w.len()].copy_from_slice(&w); let mut ic = [HICON::default()]; if PrivateExtractIconsW(&name, 0, ICON, ICON, Some(&mut ic), None, 0) != 1 || ic[0].is_invalid() { return None } let bi = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: 40, biWidth: ICON, biHeight: -ICON, biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() }; let dc = CreateCompatibleDC(None); let mut b = std::ptr::null_mut(); let m = CreateDIBSection(Some(dc), &bi, DIB_RGB_COLORS, &mut b, None, 0).ok()?; let old = SelectObject(dc, m.into()); let ok = DrawIconEx(dc, 0, 0, ic[0], ICON, ICON, 0, None, DI_NORMAL).is_ok(); let _ = GdiFlush(); let v = std::slice::from_raw_parts(b as *const u8, (ICON * ICON * 4) as usize).to_vec(); SelectObject(dc, old); let _ = DeleteObject(m.into()); let _ = DeleteDC(dc); let _ = DestroyIcon(ic[0]); (ok && v.chunks_exact(4).any(|p| p[3] > 0)).then_some(v) }
 unsafe fn icon_px(k: &str) -> Result<Vec<u8>> { if k.as_bytes().get(1) == Some(&b':') && k.to_lowercase().ends_with(".exe") { if let Some(v) = exe_icon(k) { return Ok(v) } } let w = wide(k); let f: IShellItemImageFactory = SHCreateItemFromParsingName(PCWSTR(w.as_ptr()), None)?; let b = f.GetImage(SIZE { cx: ICON, cy: ICON }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK)?;
