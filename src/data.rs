@@ -1,20 +1,20 @@
 //! What the bar knows: pinned apps, open windows, icons, memory, music.
-use std::{collections::HashMap, path::PathBuf, sync::{Arc, Mutex, LazyLock}, time::Instant};
+use std::{collections::HashMap, path::PathBuf, sync::{Arc, Mutex, LazyLock, atomic::{AtomicBool, Ordering::Relaxed}}, time::Instant};
 use windows::{core::*, Win32::{Foundation::*, Graphics::{Dwm::*, Gdi::*, Imaging::*}, Storage::FileSystem::*, System::{Com::*, ProcessStatus::*, StationsAndDesktops::*, SystemInformation::*, Threading::*, WinRT::*}, UI::{Shell::{*, PropertiesSystem::*}, WindowsAndMessaging::*}}};
 
 #[derive(Clone)] pub struct Pin { pub name: String, pub id: String, pub exes: Vec<String>, pub pic: Option<String> }
 #[derive(Clone)] pub struct Win { pub h: isize, pub title: String, pub exe: String, pub path: String, pub key: String }
 #[derive(Clone)] pub struct Entry { pub icon: String, pub name: String, pub id: Option<String>, pub wins: Vec<Win>, pub key: String }
 #[derive(Clone, Default)] pub struct Media { pub title: String, pub artist: String, pub playing: bool, pub pos: f64, pub dur: f64, pub at: Option<Instant>, pub art: Option<Arc<Vec<u8>>> }
-#[derive(Default)] pub struct Shared { pub start: bool, pub pins: Vec<Pin>, pub size: f32, pub wins: Vec<Win>, pub fg: isize, pub end: Option<Instant>, pub icons: HashMap<String, Option<Arc<Vec<u8>>>>, pub index: Vec<(String, String)>, pub media: Option<Media>, pub quick: crate::quick::Quick, pub wids: Vec<crate::widgets::Wid>, pub host: isize, pub city: Option<(String, f64, f64)>, pub places: (String, Vec<(String, String)>), pub weather: Option<crate::widgets::Weather>, pub vitals: crate::widgets::Vitals, pub bars: Vec<isize>, pub main: isize, pub test: bool }
+#[derive(Default)] pub struct Shared { pub cursor: bool, pub total: f32, pub tasks: Vec<(String, bool)>, pub flow: crate::more::Flow, pub disks: Vec<(String, u64, u64)>, pub start: bool, pub pins: Vec<Pin>, pub size: f32, pub wins: Vec<Win>, pub fg: isize, pub end: Option<Instant>, pub icons: HashMap<String, Option<Arc<Vec<u8>>>>, pub index: Vec<(String, String)>, pub media: Option<Media>, pub quick: crate::quick::Quick, pub wids: Vec<crate::widgets::Wid>, pub host: isize, pub city: Option<(String, f64, f64)>, pub places: (String, Vec<(String, String)>), pub weather: Option<crate::widgets::Weather>, pub vitals: crate::widgets::Vitals, pub bars: Vec<isize>, pub main: isize, pub test: bool }
 pub static S: LazyLock<Mutex<Shared>> = LazyLock::new(Default::default);
 pub fn sh() -> std::sync::MutexGuard<'static, Shared> { S.lock().unwrap_or_else(|e| e.into_inner()) }
-pub const WM_REFRESH: u32 = WM_APP + 1; pub const WM_REDRAW: u32 = WM_APP + 2; pub const WM_SEARCH: u32 = WM_APP + 3; pub const WM_APPBAR: u32 = WM_APP + 4; pub const WM_CLOCKZ: u32 = WM_APP + 5; pub const WM_CARDS: u32 = WM_APP + 9; pub const WM_REHIDE: u32 = WM_APP + 10; pub const WM_VEIL: u32 = WM_APP + 16; pub const WM_RELAY: u32 = WM_APP + 11; pub const WM_WEATHER: u32 = WM_APP + 12; pub const WM_CITY: u32 = WM_APP + 13; pub const WM_OPEN: u32 = WM_APP + 14; pub const WM_WIDGET: u32 = WM_APP + 15;
+pub const WM_REFRESH: u32 = WM_APP + 1; pub const WM_REDRAW: u32 = WM_APP + 2; pub const WM_SEARCH: u32 = WM_APP + 3; pub const WM_APPBAR: u32 = WM_APP + 4; pub const WM_CLOCKZ: u32 = WM_APP + 5; pub const WM_CARDS: u32 = WM_APP + 9; pub const WM_REHIDE: u32 = WM_APP + 10; pub const WM_VEIL: u32 = WM_APP + 16; pub const WM_TASK: u32 = WM_APP + 17; pub const WM_CARRY: u32 = WM_APP + 18; pub const WM_RELAY: u32 = WM_APP + 11; pub const WM_WEATHER: u32 = WM_APP + 12; pub const WM_CITY: u32 = WM_APP + 13; pub const WM_OPEN: u32 = WM_APP + 14; pub const WM_WIDGET: u32 = WM_APP + 15;
 pub const ICON: i32 = 96; pub const ART: u32 = 256;
 pub fn hw(h: isize) -> HWND { HWND(h as *mut _) }
 /// The bar on the screen under a point.
 pub unsafe fn bar_at(p: POINT) -> Option<HWND> { let b = sh().bars.clone(); let m = MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST); b.iter().copied().find(|b| MonitorFromWindow(hw(*b), MONITOR_DEFAULTTONEAREST) == m).or(b.first().copied()).map(hw) }
-pub fn post_all(m: u32) { let (mut b, h) = { let s = sh(); (s.bars.clone(), s.host) }; if h != 0 && (m == WM_REDRAW || m == WM_CLOCKZ) { b.push(h) } for h in b { unsafe { let _ = PostMessageW(Some(hw(h)), m, WPARAM(0), LPARAM(0)); } } }
+pub fn post_all(m: u32) { let (mut b, h) = { let s = sh(); (s.bars.clone(), s.host) }; if h != 0 && matches!(m, WM_REDRAW | WM_CLOCKZ | WM_REFRESH) { b.push(h) } for h in b { unsafe { let _ = PostMessageW(Some(hw(h)), m, WPARAM(0), LPARAM(0)); } } }
 pub fn dir() -> PathBuf { std::env::current_exe().unwrap().parent().unwrap().to_path_buf() }
 pub fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
 
@@ -36,16 +36,17 @@ pin = Telegram | Telegram.TelegramDesktop | telegram.exe
 ";
 pub fn load() {
     let p = dir().join("settings.txt"); let t = std::fs::read_to_string(&p).unwrap_or_else(|_| { let mut d = DEFAULTS.to_string(); for k in ["APPDATA", "LOCALAPPDATA"] { d = d.replace(&format!("%{k}%"), &std::env::var(k).unwrap_or_default()); } let _ = std::fs::write(&p, &d); d });
-    let mut s = sh(); s.size = 1.0; s.pins.clear();
+    let mut s = sh(); s.size = 1.0; s.cursor = true; s.pins.clear();
     for l in t.lines() { let Some((k, v)) = l.split_once('=') else { continue }; match k.trim() {
         "start" => s.start = v.trim() == "yes",
+        "cursor" => s.cursor = v.trim() != "no",
         "size" => s.size = v.trim().parse::<f32>().unwrap_or(1.0).clamp(0.6, 1.6),
         "pin" => { let f: Vec<&str> = v.split('|').map(str::trim).collect(); if f.len() >= 3 { s.pins.push(Pin { name: f[0].into(), id: f[1].into(), exes: f[2].split(',').map(|e| e.trim().to_lowercase()).collect(), pic: f.get(3).map(|p| p.to_string()) }) } }
         _ => {} } }
 }
 /// Makes Windows' own startup list match the setting. Returns what the list now says.
 pub fn startup() -> bool { use windows::Win32::System::Registry::*; unsafe { let (k, n) = (w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run"), w!("Ripple")); if sh().start { let v = wide(&format!("\"{}\"", std::env::current_exe().unwrap().display())); let _ = RegSetKeyValueW(HKEY_CURRENT_USER, k, n, REG_SZ.0, Some(v.as_ptr() as _), v.len() as u32 * 2); } else { let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, k, n); } RegGetValueW(HKEY_CURRENT_USER, k, n, RRF_RT_REG_SZ, None, None, None).is_ok() } }
-pub fn save() { let s = sh(); let mut t = format!("# size 1.0 is the normal bar; 0.85 is smaller\nsize = {}\n# start = yes opens Ripple when you sign in\nstart = {}\n", s.size, if s.start { "yes" } else { "no" }); for p in &s.pins { t += &format!("pin = {} | {} | {}{}\n", p.name, p.id, p.exes.join(","), p.pic.as_ref().map_or(String::new(), |p| format!(" | {p}"))) } let _ = std::fs::write(dir().join("settings.txt"), t); }
+pub fn save() { let s = sh(); let mut t = format!("# size 1.0 is the normal bar; 0.85 is smaller\nsize = {}\n# start = yes opens Ripple when you sign in\nstart = {}\n# cursor = no keeps the Windows pointer\ncursor = {}\n", s.size, if s.start { "yes" } else { "no" }, if s.cursor { "yes" } else { "no" }); for p in &s.pins { t += &format!("pin = {} | {} | {}{}\n", p.name, p.id, p.exes.join(","), p.pic.as_ref().map_or(String::new(), |p| format!(" | {p}"))) } let _ = std::fs::write(dir().join("settings.txt"), t); }
 
 pub fn proc_path(pid: u32) -> Option<String> { unsafe { let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?; let mut b = [0u16; 600]; let mut n = 600; let r = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(b.as_mut_ptr()), &mut n); let _ = CloseHandle(h); r.ok()?; Some(String::from_utf16_lossy(&b[..n as usize])) } }
 pub fn target(id: &str) -> String { if id.starts_with("shell:") || id.as_bytes().get(1) == Some(&b':') { id.into() } else { format!("shell:AppsFolder\\{id}") } }
@@ -96,7 +97,10 @@ pub fn find(q: &str) -> Vec<(String, String)> { let q = q.to_lowercase(); if q.i
 
 use windows::Media::Control::*;
 /// cmd: 0 read, 1 previous, 2 play or pause, 3 next
-pub fn media(cmd: u8) { std::thread::spawn(move || unsafe { let _ = RoInitialize(RO_INIT_MULTITHREADED); let r = media_get(cmd).ok(); let mut s = sh(); let ch = match (&s.media, &r) { (None, None) => false, _ => true }; s.media = r; drop(s); if ch { post_all(WM_REDRAW) } }); }
+/// Players report in many times a second, so plain rereads (0) are grouped to one a second at most.
+pub fn media(cmd: u8) { static WAITING: AtomicBool = AtomicBool::new(false); static LAST: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None); if cmd == 0 && WAITING.swap(true, Relaxed) { return }
+    std::thread::spawn(move || unsafe { if cmd == 0 { let ago = LAST.lock().unwrap().map_or(9999, |t| t.elapsed().as_millis() as u64); std::thread::sleep(std::time::Duration::from_millis(1000u64.saturating_sub(ago).max(40))); WAITING.store(false, Relaxed); } *LAST.lock().unwrap() = Some(Instant::now());
+        let _ = RoInitialize(RO_INIT_MULTITHREADED); let r = media_get(cmd).ok(); let mut s = sh(); let at = |m: &Media| m.pos + if m.playing { m.at.map_or(0., |t| t.elapsed().as_secs_f64()) } else { 0. }; let ch = match (&s.media, &r) { (None, None) => false, (Some(a), Some(b)) => a.title != b.title || a.artist != b.artist || a.playing != b.playing || a.dur != b.dur || a.art.is_some() != b.art.is_some() || (at(a) - at(b)).abs() > 1.5, _ => true }; s.media = r; drop(s); if ch { post_all(WM_REDRAW) } }); }
 unsafe fn media_get(cmd: u8) -> Result<Media> { let m = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()?.join()?; let s = m.GetCurrentSession()?;
     if cmd > 0 { let _ = match cmd { 1 => s.TrySkipPreviousAsync()?, 2 => s.TryTogglePlayPauseAsync()?, _ => s.TrySkipNextAsync()? }.join()?; std::thread::sleep(std::time::Duration::from_millis(250)); }
     let p = s.TryGetMediaPropertiesAsync()?.join()?; let t = s.GetTimelineProperties()?; let playing = s.GetPlaybackInfo()?.PlaybackStatus()? == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing; let mut pos = t.Position()?.Duration as f64 / 1e7; let dur = t.EndTime()?.Duration as f64 / 1e7;
