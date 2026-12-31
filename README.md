@@ -64,3 +64,7 @@ Some monitors ignore brightness commands. On those, Ripple darkens the picture i
 | `winkey.rs` | The Windows key |
 | `data.rs`, `gfx.rs`, `soft.rs` | Shared state, drawing, compositing |
 | `art/` | Scripts that make the wallpaper and cursors |
+
+## Licence
+
+[MIT](LICENSE)
